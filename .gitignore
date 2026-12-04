@@ -1,0 +1,29 @@
+# Gradle
+.gradle/
+build/
+app/build/
+out/
+
+# Local SDK path
+local.properties
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Native
+.externalNativeBuild/
+.cxx/
+
+# Packages
+*.apk
+*.aab
+*.ap_
+*.dex
+dist/
+captures/
