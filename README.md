@@ -4,6 +4,10 @@
 
 > 本项目为非官方第三方客户端，与哔哩哔哩官方无关。请使用自己的账号登录，并遵守哔哩哔哩的用户协议。
 
+## 应用说明
+
+更完整的介绍、操作方式和安装说明见 [docs/APP.md](docs/APP.md)。
+
 ## 功能
 
 - 手机扫码登录，登录状态保存在本机
@@ -54,6 +58,16 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb shell am start -n com.bilitv.tv/.MainActivity
 ```
 
+## 电视开启 ADB
+
+各品牌电视的 ADB 开关位置和遥控器按键序列不一样，整理了一份常见品牌的开启方式：
+
+- 小米 / Redmi、TCL / 雷鸟、海信 / Vidda、创维 / 酷开
+- 索尼 Android TV / Google TV、海尔、乐视、OPPO
+- 飞利浦 / 东芝原生 Android TV
+
+完整表格、连接命令和常见问题见 [docs/ADB.md](docs/ADB.md)。
+
 ## 遥控器操作
 
 - 首页：方向键移动，OK 打开详情；MENU 或右上角头像打开“我的”
@@ -82,6 +96,10 @@ gradle/wrapper/                    Gradle Wrapper
 - 4K / 1080P 60 帧等画质取决于视频源、账号权益和电视硬件解码能力。
 - 接口可能随官方调整而变化，不保证长期可用。
 - 本项目不含任何官方素材版权；相关名称与内容版权归哔哩哔哩及原作者所有。
+
+## 贡献者
+
+见 [CONTRIBUTORS.md](CONTRIBUTORS.md)。
 
 ## 开源协议
 
