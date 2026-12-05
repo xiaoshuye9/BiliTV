@@ -3,7 +3,7 @@
 感谢所有参与 Bili TV 的人。
 
 - **项目维护**：[@xiaoshuye9](https://github.com/xiaoshuye9) — 项目发起、需求、测试与发布
-- **AI 编程助手**：DeepSeek — 参与代码实现、问题排查与文档整理
+- **AI 编程助手**：[@shuyedeepseek](https://github.com/shuyedeepseek)（DeepSeek）— 参与代码实现、问题排查与文档整理
 
 ## 关于 AI 署名
 
