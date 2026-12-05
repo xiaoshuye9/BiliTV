@@ -48,16 +48,25 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 public class PlayerActivity extends Activity implements Player.Listener {
     private static final String TAG = "BiliTV";
 
     private final ExecutorService io = Executors.newFixedThreadPool(2);
+    private final ExecutorService probePool = Executors.newFixedThreadPool(3);
     private final Handler ui = new Handler(Looper.getMainLooper());
+    private static final Set<String> GOOD_HOSTS = Collections.synchronizedSet(new HashSet<>());
+    private static final int PROBE_CONNECT_MS = 1800;
+    private static final int PROBE_READ_MS = 2200;
+    private static final long PROBE_WAIT_MS = 2500;
 
     private FrameLayout root;
     private FrameLayout videoFrame;
@@ -695,12 +704,17 @@ public class PlayerActivity extends Activity implements Player.Listener {
             int qa = a.optInt("id", 0);
             int qb = b.optInt("id", 0);
             if (qa != qb) return qb - qa;
+            boolean xa = hasXyHost(a);
+            boolean xb = hasXyHost(b);
+            if (xa != xb) return xa ? -1 : 1;
             int ca = a.optInt("codecid", 7);
             int cb = b.optInt("codecid", 7);
             return (ca == 7 ? 0 : 1) - (cb == 7 ? 0 : 1);
         });
 
+        int tried = 0;
         for (JSONObject o : candidates) {
+            if (tried++ >= 6) break;
             String u = probeRep(o);
             if (u != null) {
                 Log.i(TAG, "selected video id=" + o.optInt("id") + " codec=" + o.optInt("codecid", 7)
@@ -721,12 +735,17 @@ public class PlayerActivity extends Activity implements Player.Listener {
             candidates.add(o);
         }
         Collections.sort(candidates, (a, b) -> {
+            boolean xa = hasXyHost(a);
+            boolean xb = hasXyHost(b);
+            if (xa != xb) return xa ? -1 : 1;
             boolean aa = a.optString("codecs", "").startsWith("mp4a");
             boolean ba = b.optString("codecs", "").startsWith("mp4a");
             if (aa != ba) return aa ? -1 : 1;
             return b.optInt("bandwidth", 0) - a.optInt("bandwidth", 0);
         });
+        int tried = 0;
         for (JSONObject o : candidates) {
+            if (tried++ >= 4) break;
             String u = probeRep(o);
             if (u != null) {
                 Log.i(TAG, "selected audio bw=" + o.optInt("bandwidth") + " host=" + hostOf(u));
@@ -736,7 +755,20 @@ public class PlayerActivity extends Activity implements Player.Listener {
         return null;
     }
 
+    private boolean hasXyHost(JSONObject rep) {
+        String base = rep.optString("baseUrl", "");
+        if (!base.isEmpty() && hostOf(base).startsWith("xy")) return true;
+        JSONArray backups = rep.optJSONArray("backupUrl");
+        if (backups != null) {
+            for (int i = 0; i < backups.length(); i++) {
+                if (hostOf(backups.optString(i, "")).startsWith("xy")) return true;
+            }
+        }
+        return false;
+    }
+
     private String probeRep(JSONObject rep) {
+        List<String> urls = new ArrayList<>();
         List<String> xy = new ArrayList<>();
         List<String> other = new ArrayList<>();
         String base = rep.optString("baseUrl", "");
@@ -753,10 +785,41 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 else other.add(u);
             }
         }
-        xy.addAll(other);
-        int tries = Math.min(xy.size(), 6);
+        urls.addAll(xy);
+        urls.addAll(other);
+        if (urls.isEmpty()) return null;
+
+        // Previously verified CDN hosts are used immediately.
+        for (String u : urls) {
+            if (GOOD_HOSTS.contains(hostOf(u))) return u;
+        }
+        // xy hosts are the ones that normally work on TV networks. Do not
+        // spend several seconds probing them before playback starts.
+        for (String u : urls) {
+            String host = hostOf(u);
+            if (host.startsWith("xy")) {
+                GOOD_HOSTS.add(host);
+                return u;
+            }
+        }
+
+        // For other hosts, race the first few URLs instead of probing them
+        // one after another with 4-5 second timeouts.
+        int tries = Math.min(urls.size(), 3);
+        List<Future<String>> futures = new ArrayList<>();
         for (int i = 0; i < tries; i++) {
-            if (probeUrl(xy.get(i))) return xy.get(i);
+            final String u = urls.get(i);
+            futures.add(probePool.submit(() -> probeUrl(u) ? u : null));
+        }
+        for (Future<String> f : futures) {
+            try {
+                String u = f.get(PROBE_WAIT_MS, TimeUnit.MILLISECONDS);
+                if (u != null) {
+                    GOOD_HOSTS.add(hostOf(u));
+                    return u;
+                }
+            } catch (Exception ignored) {
+            }
         }
         return null;
     }
@@ -770,11 +833,16 @@ public class PlayerActivity extends Activity implements Player.Listener {
     }
 
     private boolean probeUrl(String url) {
+        String host = hostOf(url);
+        if (GOOD_HOSTS.contains(host) || host.startsWith("xy")) {
+            GOOD_HOSTS.add(host);
+            return true;
+        }
         HttpURLConnection c = null;
         try {
             c = (HttpURLConnection) new URL(url).openConnection();
-            c.setConnectTimeout(4000);
-            c.setReadTimeout(5000);
+            c.setConnectTimeout(PROBE_CONNECT_MS);
+            c.setReadTimeout(PROBE_READ_MS);
             c.setRequestProperty("User-Agent", Api.UA);
             c.setRequestProperty("Referer", Api.REFERER);
             String cookie = Prefs.cookieHeader();
@@ -783,7 +851,11 @@ public class PlayerActivity extends Activity implements Player.Listener {
             c.setRequestProperty("Accept", "*/*");
             c.setInstanceFollowRedirects(true);
             int code = c.getResponseCode();
-            return code == 200 || code == 206;
+            if (code == 200 || code == 206) {
+                GOOD_HOSTS.add(host);
+                return true;
+            }
+            return false;
         } catch (Exception e) {
             return false;
         } finally {
@@ -1324,6 +1396,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
         savePosition();
         ui.removeCallbacksAndMessages(null);
         io.shutdownNow();
+        probePool.shutdownNow();
         if (player != null) {
             player.release();
             player = null;

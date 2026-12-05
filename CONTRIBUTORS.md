@@ -13,6 +13,4 @@ DeepSeek 是参与开发过程的 AI 助手，没有独立的 GitHub 账号，�
 
 ## 提交署名
 
-仓库中包含以 `DeepSeek AI <deepseek-ai@users.noreply.github.com>` 为作者的提交记录。
-
-
+仓库中包含以 DeepSeek <shuyeyaa@gmail.com> 为作者的提交记录。
