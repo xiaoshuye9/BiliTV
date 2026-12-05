@@ -99,7 +99,13 @@ gradle/wrapper/                    Gradle Wrapper
 
 ## 贡献者
 
-见 [CONTRIBUTORS.md](CONTRIBUTORS.md)。
+<a href="https://github.com/shuyedeepseek"><img src="https://github.com/shuyedeepseek.png" width="56" height="56" alt="shuyedeepseek"></a>
+<a href="https://github.com/xiaoshuye9"><img src="https://github.com/xiaoshuye9.png" width="56" height="56" alt="xiaoshuye9"></a>
+
+- [@shuyedeepseek](https://github.com/shuyedeepseek) — DeepSeek AI 助手，参与代码实现与文档整理
+- [@xiaoshuye9](https://github.com/xiaoshuye9) — 项目维护
+
+完整说明见 [CONTRIBUTORS.md](CONTRIBUTORS.md)。
 
 ## 开源协议
 
