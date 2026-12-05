@@ -9,6 +9,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
+import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -30,11 +31,15 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
+import java.util.concurrent.ExecutorCompletionService;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 public class MainActivity extends Activity {
-    private final ExecutorService io = Executors.newFixedThreadPool(2);
+    private final ExecutorService io = Executors.newFixedThreadPool(4);
+    private final ExecutorService feedPool = Executors.newFixedThreadPool(3);
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final List<VideoItem> items = new ArrayList<>();
 
@@ -349,21 +354,57 @@ public class MainActivity extends Activity {
             int next = 1;
             boolean more = true;
             if (which == 0) {
-                int idx = 1 + random.nextInt(30);
-                try {
-                    all.addAll(Api.recommendHome(idx));
-                    next = idx + 1;
-                } catch (Exception e) {
-                    error = e.getMessage();
-                }
-                if (all.isEmpty()) {
+                // The personalized feed can be slow or unavailable on some TV
+                // networks. Race it against the fast popular feed so the home
+                // page never hangs on a spinner, and use whichever returns
+                // first with content.
+                final int idx = 1 + random.nextInt(30);
+                ExecutorCompletionService<List<VideoItem>> ecs =
+                        new ExecutorCompletionService<>(feedPool);
+                ecs.submit(() -> {
+                    Log.i("BiliTV", "recommend task start");
+                    List<VideoItem> l = new ArrayList<>();
                     try {
-                        for (VideoItem v : Api.popular(1)) if (Api.safeTitle(v.title)) all.add(v);
-                        next = 2;
+                        l.addAll(Api.recommendHome(idx));
                     } catch (Exception e) {
-                        error = e.getMessage();
+                        Log.w("BiliTV", "recommend feed failed", e);
+                    }
+                    Log.i("BiliTV", "recommend feed size=" + l.size());
+                    return l;
+                });
+                ecs.submit(() -> {
+                    Log.i("BiliTV", "popular task start");
+                    List<VideoItem> l = new ArrayList<>();
+                    for (int p = 1; p <= 2; p++) {
+                        try {
+                            for (VideoItem v : Api.popular(p)) {
+                                if (Api.safeTitle(v.title)) l.add(v);
+                            }
+                        } catch (Exception e) {
+                            Log.w("BiliTV", "popular feed failed", e);
+                        }
+                    }
+                    Log.i("BiliTV", "popular feed size=" + l.size());
+                    return l;
+                });
+                long deadline = System.currentTimeMillis() + 6000;
+                while (all.isEmpty() && System.currentTimeMillis() < deadline) {
+                    Future<List<VideoItem>> f;
+                    try {
+                        f = ecs.poll(Math.max(1, deadline - System.currentTimeMillis()),
+                                TimeUnit.MILLISECONDS);
+                    } catch (InterruptedException e) {
+                        break;
+                    }
+                    if (f == null) break;
+                    try {
+                        List<VideoItem> l = f.get();
+                        if (l != null) all.addAll(l);
+                    } catch (Exception ignored) {
                     }
                 }
+                next = 3;
+                more = true;
             } else if (which == 1) {
                 int start;
                 do {
@@ -423,12 +464,8 @@ public class MainActivity extends Activity {
             List<VideoItem> list = new ArrayList<>();
             String err = null;
             try {
-                if (which == 0) {
-                    list.addAll(Api.recommendHome(page));
-                } else {
-                    for (VideoItem v : Api.popular(page)) {
-                        if (Api.safeTitle(v.title)) list.add(v);
-                    }
+                for (VideoItem v : Api.popular(page)) {
+                    if (Api.safeTitle(v.title)) list.add(v);
                 }
             } catch (Exception e) {
                 err = e.getMessage();
@@ -697,5 +734,6 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         super.onDestroy();
         io.shutdownNow();
+        feedPool.shutdownNow();
     }
 }

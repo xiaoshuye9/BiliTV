@@ -27,7 +27,7 @@ import androidx.media3.common.Player;
 import androidx.media3.common.VideoSize;
 import androidx.media3.datasource.DataSource;
 import androidx.media3.datasource.DefaultDataSource;
-import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.datasource.okhttp.OkHttpDataSource;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.dash.DashMediaSource;
 import androidx.media3.exoplayer.source.MediaSource;
@@ -417,7 +417,7 @@ public class ShortFeedActivity extends Activity implements Player.Listener {
                 JSONArray durl = p.optJSONArray("durl");
                 if (durl == null || durl.length() == 0) throw new Exception("no url");
                 String u = durl.getJSONObject(0).optString("url");
-                if (u.isEmpty() || !probeUrl(u)) throw new Exception("no cdn");
+                if (u.isEmpty()) throw new Exception("no url");
                 ui.post(() -> {
                     if (gen != loadGen) return;
                     playProgressive(u);
@@ -485,12 +485,8 @@ public class ShortFeedActivity extends Activity implements Player.Listener {
         headers.put("User-Agent", Api.UA);
         String cookie = Prefs.cookieHeader();
         if (!cookie.isEmpty()) headers.put("Cookie", cookie);
-        DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
-                .setUserAgent(Api.UA)
-                .setDefaultRequestProperties(headers)
-                .setConnectTimeoutMs(15000)
-                .setReadTimeoutMs(25000)
-                .setAllowCrossProtocolRedirects(true);
+        OkHttpDataSource.Factory http = new OkHttpDataSource.Factory(Net.client())
+                .setDefaultRequestProperties(headers);
         return new DefaultDataSource.Factory(this, http);
     }
 
@@ -558,30 +554,7 @@ public class ShortFeedActivity extends Activity implements Player.Listener {
                 if (!u.isEmpty()) urls.add(u);
             }
         }
-        for (int i = 0; i < Math.min(urls.size(), 5); i++) {
-            if (probeUrl(urls.get(i))) return urls.get(i);
-        }
-        return null;
-    }
-
-    private boolean probeUrl(String url) {
-        HttpURLConnection c = null;
-        try {
-            c = (HttpURLConnection) new URL(url).openConnection();
-            c.setConnectTimeout(4000);
-            c.setReadTimeout(5000);
-            c.setRequestProperty("User-Agent", Api.UA);
-            c.setRequestProperty("Referer", Api.REFERER);
-            String cookie = Prefs.cookieHeader();
-            if (!cookie.isEmpty()) c.setRequestProperty("Cookie", cookie);
-            c.setRequestProperty("Range", "bytes=0-1023");
-            int code = c.getResponseCode();
-            return code == 200 || code == 206;
-        } catch (Exception e) {
-            return false;
-        } finally {
-            if (c != null) c.disconnect();
-        }
+        return urls.isEmpty() ? null : urls.get(0);
     }
 
     private void showLoading(String msg) {

@@ -8,6 +8,11 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 import org.xmlpull.v1.XmlPullParser;
 
+import okhttp3.MediaType;
+import okhttp3.Request;
+import okhttp3.RequestBody;
+import okhttp3.Response;
+
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -63,28 +68,21 @@ public final class Api {
     }
 
     private static String request(String url, String referer) throws IOException {
-        HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
-        conn.setConnectTimeout(15000);
-        conn.setReadTimeout(25000);
-        conn.setRequestProperty("User-Agent", UA);
-        conn.setRequestProperty("Referer", referer);
-        conn.setRequestProperty("Origin", referer);
-        conn.setRequestProperty("Accept", "application/json, text/plain, */*");
-        conn.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9");
-        conn.setRequestProperty("Cookie", Prefs.cookieHeader());
-        conn.setRequestProperty("Accept-Encoding", "gzip");
-        int code = conn.getResponseCode();
-        InputStream in = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
-        if (in == null) throw new IOException("HTTP " + code);
-        if ("gzip".equalsIgnoreCase(conn.getContentEncoding())) {
-            in = new GZIPInputStream(in);
+        Request.Builder builder = new Request.Builder()
+                .url(url)
+                .header("User-Agent", UA)
+                .header("Referer", referer)
+                .header("Origin", referer)
+                .header("Accept", "application/json, text/plain, */*")
+                .header("Accept-Language", "zh-CN,zh;q=0.9")
+                .header("Cookie", Prefs.cookieHeader());
+        try (Response response = Net.client().newCall(builder.build()).execute()) {
+            String body = response.body() == null ? "" : response.body().string();
+            if (!response.isSuccessful()) {
+                throw new IOException("HTTP " + response.code() + " " + body);
+            }
+            return body;
         }
-        String body = readAll(in);
-        in.close();
-        if (code >= 400) {
-            throw new IOException("HTTP " + code + " " + body);
-        }
-        return body;
     }
 
     public static JSONObject getJson(String url) throws Exception {
@@ -136,30 +134,22 @@ public final class Api {
      */
     public static QrPollResult qrPoll(String key) throws Exception {
         String url = "https://passport.bilibili.com/x/passport-login/web/qrcode/poll?qrcode_key=" + enc(key);
-        HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
-        conn.setConnectTimeout(15000);
-        conn.setReadTimeout(25000);
-        conn.setRequestProperty("User-Agent", UA);
-        conn.setRequestProperty("Referer", REFERER);
-        conn.setRequestProperty("Accept", "application/json, text/plain, */*");
-        conn.setRequestProperty("Cookie", Prefs.cookieHeader());
-        conn.setRequestProperty("Accept-Encoding", "gzip");
-        int code = conn.getResponseCode();
-        InputStream in = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
-        if (in == null) throw new IOException("HTTP " + code);
-        if ("gzip".equalsIgnoreCase(conn.getContentEncoding())) {
-            in = new GZIPInputStream(in);
-        }
-        String body = readAll(in);
-        in.close();
-
+        Request request = new Request.Builder()
+                .url(url)
+                .header("User-Agent", UA)
+                .header("Referer", REFERER)
+                .header("Accept", "application/json, text/plain, */*")
+                .header("Cookie", Prefs.cookieHeader())
+                .build();
         QrPollResult out = new QrPollResult();
-        for (Map.Entry<String, List<String>> entry : conn.getHeaderFields().entrySet()) {
-            if (entry.getKey() != null && entry.getKey().equalsIgnoreCase("Set-Cookie")) {
-                out.cookies.addAll(entry.getValue());
+        String body;
+        try (Response response = Net.client().newCall(request).execute()) {
+            body = response.body() == null ? "" : response.body().string();
+            out.cookies.addAll(response.headers("Set-Cookie"));
+            if (!response.isSuccessful()) {
+                throw new IOException("HTTP " + response.code());
             }
         }
-        conn.disconnect();
 
         JSONObject r = new JSONObject(body);
         if (r.optInt("code", -1) != 0) {
@@ -345,21 +335,20 @@ public final class Api {
 
     public static List<DanmakuItem> danmaku(String cid) throws Exception {
         String url = "https://api.bilibili.com/x/v1/dm/list.so?oid=" + enc(cid);
-        HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
-        conn.setConnectTimeout(15000);
-        conn.setReadTimeout(25000);
-        conn.setRequestProperty("User-Agent", UA);
-        conn.setRequestProperty("Referer", REFERER);
-        conn.setRequestProperty("Cookie", Prefs.cookieHeader());
-        int code = conn.getResponseCode();
-        InputStream in = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
-        if (in == null) throw new IOException("HTTP " + code);
-        ByteArrayOutputStream bos = new ByteArrayOutputStream();
-        byte[] buf = new byte[8192];
-        int n;
-        while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
-        in.close();
-        String xml = inflateText(bos.toByteArray());
+        Request request = new Request.Builder()
+                .url(url)
+                .header("User-Agent", UA)
+                .header("Referer", REFERER)
+                .header("Cookie", Prefs.cookieHeader())
+                .build();
+        byte[] raw;
+        try (Response response = Net.client().newCall(request).execute()) {
+            raw = response.body() == null ? new byte[0] : response.body().bytes();
+            if (!response.isSuccessful()) {
+                throw new IOException("HTTP " + response.code());
+            }
+        }
+        String xml = inflateText(raw);
 
         List<DanmakuItem> out = new ArrayList<>();
         XmlPullParser parser = Xml.newPullParser();
@@ -596,24 +585,22 @@ public final class Api {
             if (sb.length() > 0) sb.append('&');
             sb.append(enc(e.getKey())).append('=').append(enc(e.getValue()));
         }
-        byte[] body = sb.toString().getBytes(StandardCharsets.UTF_8);
-        HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection();
-        conn.setRequestMethod("POST");
-        conn.setDoOutput(true);
-        conn.setConnectTimeout(15000);
-        conn.setReadTimeout(20000);
-        conn.setRequestProperty("User-Agent", UA);
-        conn.setRequestProperty("Referer", REFERER);
-        conn.setRequestProperty("Cookie", Prefs.cookieHeader());
-        conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=UTF-8");
-        try (OutputStream os = conn.getOutputStream()) {
-            os.write(body);
+        MediaType type = MediaType.parse("application/x-www-form-urlencoded; charset=UTF-8");
+        RequestBody postBody = RequestBody.create(type, sb.toString());
+        Request request = new Request.Builder()
+                .url(url)
+                .post(postBody)
+                .header("User-Agent", UA)
+                .header("Referer", REFERER)
+                .header("Cookie", Prefs.cookieHeader())
+                .build();
+        String text;
+        try (Response response = Net.client().newCall(request).execute()) {
+            text = response.body() == null ? "" : response.body().string();
+            if (!response.isSuccessful()) {
+                throw new IOException("HTTP " + response.code() + " " + text);
+            }
         }
-        int code = conn.getResponseCode();
-        InputStream in = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
-        if (in == null) throw new IOException("HTTP " + code);
-        String text = readAll(in);
-        in.close();
         JSONObject obj = new JSONObject(text);
         if (obj.optInt("code", -1) != 0) {
             throw new IOException(obj.optString("message", "操作失败") + " (" + obj.optInt("code") + ")");

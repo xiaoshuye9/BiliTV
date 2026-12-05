@@ -6,6 +6,8 @@ public class App extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        System.setProperty("java.net.preferIPv4Stack", "true");
+        System.setProperty("java.net.preferIPv6Addresses", "false");
         Prefs.init(this);
         Util.applyTheme(this);
         new Thread(() -> {
