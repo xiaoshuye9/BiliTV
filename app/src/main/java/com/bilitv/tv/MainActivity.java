@@ -353,24 +353,21 @@ public class MainActivity extends Activity {
             int next = 1;
             boolean more = true;
             if (which == 0) {
+                // Same personalized feed as the Bilibili web/mobile home.
+                // Do not replace it with popular or random category lists.
+                int idx;
+                do {
+                    idx = 1 + random.nextInt(30);
+                } while (idx == lastRecStart);
+                lastRecStart = idx;
                 try {
-                    for (VideoItem v : Api.randomFeed()) {
+                    for (VideoItem v : Api.recommendHome(idx)) {
                         if (homeSeen.add(v.bvid)) all.add(v);
                     }
                 } catch (Exception e) {
                     error = e.getMessage();
                 }
-                if (all.isEmpty()) {
-                    homeSeen.clear();
-                    try {
-                        for (VideoItem v : Api.popular(1)) {
-                            if (Api.safeTitle(v.title)) all.add(v);
-                        }
-                    } catch (Exception e) {
-                        error = e.getMessage();
-                    }
-                }
-                next = 0;
+                next = idx + 1;
                 more = true;
             } else if (which == 1) {
                 int start;
@@ -432,15 +429,8 @@ public class MainActivity extends Activity {
             String err = null;
             try {
                 if (which == 0) {
-                    for (VideoItem v : Api.randomFeed()) {
+                    for (VideoItem v : Api.recommendHome(page)) {
                         if (homeSeen.add(v.bvid)) list.add(v);
-                    }
-                    if (list.isEmpty()) {
-                        homeSeen.clear();
-                        for (VideoItem v : Api.randomFeed()) {
-                            homeSeen.add(v.bvid);
-                            list.add(v);
-                        }
                     }
                 } else {
                     for (VideoItem v : Api.popular(page)) {
