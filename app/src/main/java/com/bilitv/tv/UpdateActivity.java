@@ -56,6 +56,7 @@ public class UpdateActivity extends Activity {
     };
 
     private static final String[] LATEST_JSON = {
+            "https://gitee.com/xiaoshuyeya/BiliTV/raw/master/update/latest.json",
             "https://raw.githubusercontent.com/xiaoshuye9/BiliTV/main/update/latest-v14.json",
             "https://cdn.jsdelivr.net/gh/xiaoshuye9/BiliTV@main/update/latest-v14.json",
             "https://fastly.jsdelivr.net/gh/xiaoshuye9/BiliTV@main/update/latest-v14.json"
