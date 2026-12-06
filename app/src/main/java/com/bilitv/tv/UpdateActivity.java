@@ -1,7 +1,9 @@
 package com.bilitv.tv;
 
 import android.app.Activity;
+import android.app.PendingIntent;
 import android.content.Intent;
+import android.content.pm.PackageInstaller;
 import android.content.pm.PackageInfo;
 import android.net.Uri;
 import android.os.Build;
@@ -26,6 +28,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,6 +36,7 @@ import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.lang.reflect.Method;
 
 import okhttp3.Request;
 import okhttp3.Response;
@@ -41,6 +45,12 @@ import okhttp3.ResponseBody;
 public class UpdateActivity extends Activity {
     private static final String GH_API =
             "https://api.github.com/repos/xiaoshuye9/BiliTV/releases?per_page=30";
+    private static final String[] GITHUB_PROXIES = {
+            "https://ghproxy.net/",
+            "https://gh-proxy.com/",
+            "https://ghfast.top/"
+    };
+
     private static final String[] LATEST_JSON = {
             "https://raw.githubusercontent.com/xiaoshuye9/BiliTV/main/update/latest.json",
             "https://gcore.jsdelivr.net/gh/xiaoshuye9/BiliTV@main/update/latest.json",
@@ -55,6 +65,7 @@ public class UpdateActivity extends Activity {
     private LinearLayout content;
     private TextView tabGithub;
     private TextView tabDomestic;
+    private TextView tabProxy;
     private TextView headerTitle;
     private TextView status;
     private ScrollView scroll;
@@ -63,6 +74,7 @@ public class UpdateActivity extends Activity {
     private TextView downloadText;
     private boolean isDetail = false;
     private boolean isDomestic = false;
+    private boolean isProxy = false;
     private List<Release> githubCache = new ArrayList<>();
 
     private static class Release {
@@ -126,12 +138,15 @@ public class UpdateActivity extends Activity {
         tabs.setPadding(dp(44), 0, dp(44), dp(12));
         page.addView(tabs, new LinearLayout.LayoutParams(-1, dp(66)));
 
-        tabGithub = tab("GitHub 下载 · 所有版本");
-        tabDomestic = tab("国内加速 · 最新正式版");
+        tabGithub = tab("GitHub 下载");
+        tabDomestic = tab("国内加速");
+        tabProxy = tab("GitHub 加速版");
         tabs.addView(tabGithub);
         tabs.addView(tabDomestic);
+        tabs.addView(tabProxy);
         tabGithub.setOnClickListener(v -> showGithub());
         tabDomestic.setOnClickListener(v -> showDomestic());
+        tabProxy.setOnClickListener(v -> showProxy());
 
         scroll = new ScrollView(this);
         scroll.setClipToPadding(false);
@@ -166,8 +181,9 @@ public class UpdateActivity extends Activity {
     }
 
     private void updateTabs() {
-        styleTab(tabGithub, !isDomestic);
+        styleTab(tabGithub, !isDomestic && !isProxy);
         styleTab(tabDomestic, isDomestic);
+        styleTab(tabProxy, isProxy);
     }
 
     private void styleTab(TextView tv, boolean selected) {
@@ -181,6 +197,7 @@ public class UpdateActivity extends Activity {
     private void showGithub() {
         isDetail = false;
         isDomestic = false;
+        isProxy = false;
         updateTabs();
         headerTitle.setText("应用更新");
         if (!githubCache.isEmpty()) {
@@ -251,15 +268,15 @@ public class UpdateActivity extends Activity {
 
     private void renderGithub(List<Release> list) {
         isDetail = false;
-        isDomestic = false;
         updateTabs();
-        headerTitle.setText("应用更新");
+        headerTitle.setText(isProxy ? "GitHub 加速版" : "应用更新");
         content.removeAllViews();
         scroll.scrollTo(0, 0);
         status = Util.text(this,
-                "所有版本都可选，支持升级或降级。点击卡片查看该版本介绍和下载按钮。",
+                isProxy
+                        ? "通过 ghproxy.net / gh-proxy.com / ghfast.top 加速，下载仍来自 GitHub 官方 Release。"
+                        : "所有版本都可选，支持升级或降级。点击卡片查看该版本介绍和下载按钮。",
                 14, Util.COLOR_TEXT_DIM, false);
-        status.setPadding(dp(4), dp(8), dp(4), dp(16));
         content.addView(status);
         if (list.isEmpty()) {
             addInfo("没有找到可用版本");
@@ -321,6 +338,46 @@ public class UpdateActivity extends Activity {
         addButton("重试", this::showGithub);
     }
 
+    private void showProxy() {
+        isDetail = false;
+        isDomestic = false;
+        isProxy = true;
+        updateTabs();
+        headerTitle.setText("GitHub 加速版");
+        if (!githubCache.isEmpty()) {
+            renderGithub(githubCache);
+            return;
+        }
+        content.removeAllViews();
+        status = Util.text(this, "正在获取 GitHub 版本列表…", 14, Util.COLOR_TEXT_DIM, false);
+        status.setPadding(dp(4), dp(8), dp(4), dp(8));
+        content.addView(status);
+        tabProxy.requestFocus();
+        io.execute(() -> {
+            try {
+                List<Release> list = fetchReleases();
+                githubCache = list;
+                ui.post(() -> {
+                    if (!isProxy) return;
+                    renderGithub(list);
+                });
+            } catch (Exception e) {
+                ui.post(() -> {
+                    content.removeAllViews();
+                    addInfo("GitHub 加速版列表加载失败：" + e.getMessage());
+                    addButton("重试", this::showProxy);
+                });
+            }
+        });
+    }
+
+    private List<String> proxyUrls(String original) {
+        List<String> out = new ArrayList<>();
+        if (original == null || original.isEmpty()) return out;
+        for (String p : GITHUB_PROXIES) out.add(p + original);
+        out.add(original);
+        return out;
+    }
     private void showReleaseDetail(Release r) {
         isDetail = true;
         headerTitle.setText("版本详情");
@@ -352,7 +409,7 @@ public class UpdateActivity extends Activity {
         LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(-1, dp(64));
         btnLp.topMargin = dp(18);
         TextView download = Util.text(this,
-                r.apkUrl.isEmpty() ? "该版本没有 APK 文件" : "下载并安装",
+                r.apkUrl.isEmpty() ? "该版本没有 APK 文件" : (isProxy ? "加速下载并安装" : "下载并安装"),
                 18, 0xFFFFFFFF, true);
         download.setGravity(Gravity.CENTER);
         download.setFocusable(true);
@@ -362,8 +419,10 @@ public class UpdateActivity extends Activity {
                 Util.round(this, f ? 0xFFE85F89 : Util.COLOR_PINK, 12)));
         download.setOnClickListener(v -> {
             if (!r.apkUrl.isEmpty()) {
-                downloadAndInstall(java.util.Collections.singletonList(r.apkUrl),
-                        "BiliTV-" + safe(r.tag) + ".apk", null);
+                List<String> urls = isProxy
+                        ? proxyUrls(r.apkUrl)
+                        : java.util.Collections.singletonList(r.apkUrl);
+                downloadAndInstall(urls, "BiliTV-" + safe(r.tag) + ".apk", null);
             }
         });
         content.addView(download, btnLp);
@@ -373,6 +432,7 @@ public class UpdateActivity extends Activity {
     private void showDomestic() {
         isDetail = false;
         isDomestic = true;
+        isProxy = false;
         updateTabs();
         headerTitle.setText("国内加速");
         content.removeAllViews();
@@ -567,6 +627,13 @@ public class UpdateActivity extends Activity {
     }
 
     private void installApk(File file) {
+        if (trySilentInstall(file)) {
+            downloadText.setText("已提交安装，正在升级…");
+            ui.postDelayed(() -> {
+                downloadOverlay.setVisibility(View.GONE);
+            }, 4000);
+            return;
+        }
         try {
             Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", file);
             Intent intent = new Intent(Intent.ACTION_VIEW);
@@ -581,6 +648,60 @@ public class UpdateActivity extends Activity {
             downloadOverlay.setVisibility(View.GONE);
             downloading.set(false);
             Toast.makeText(this, "无法打开安装器，请允许安装未知应用：" + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private boolean trySilentInstall(File file) {
+        PackageInstaller.Session session = null;
+        try {
+            PackageInstaller installer = getPackageManager().getPackageInstaller();
+            PackageInstaller.SessionParams params =
+                    new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+            params.setAppPackageName(getPackageName());
+            // Hidden flags used by MDM/updater apps. They are ignored on devices
+            // that do not grant the caller enough privilege; fallback follows.
+            try {
+                Method req = params.getClass().getMethod("setRequireUserAction", int.class);
+                req.invoke(params, 1);
+            } catch (Exception ignored) {
+            }
+            try {
+                Method down = params.getClass().getMethod("setAllowDowngrade", boolean.class);
+                down.invoke(params, true);
+            } catch (Exception ignored) {
+            }
+            int id = installer.createSession(params);
+            session = installer.openSession(id);
+            OutputStream out = session.openWrite("base.apk", 0, file.length());
+            try (FileInputStream in = new FileInputStream(file)) {
+                byte[] buf = new byte[65536];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                out.flush();
+                session.fsync(out);
+            } finally {
+                out.close();
+            }
+            Intent result = new Intent(this, InstallResultReceiver.class)
+                    .setAction("com.bilitv.tv.INSTALL_RESULT");
+            PendingIntent pending = PendingIntent.getBroadcast(this, id, result,
+                    PendingIntent.FLAG_UPDATE_CURRENT);
+            session.commit(pending.getIntentSender());
+            session.close();
+            session = null;
+            return true;
+        } catch (Exception e) {
+            if (session != null) {
+                try {
+                    session.abandon();
+                } catch (Exception ignored) {
+                }
+                try {
+                    session.close();
+                } catch (Exception ignored) {
+                }
+            }
+            return false;
         }
     }
 
