@@ -107,6 +107,9 @@ public class SettingsActivity extends Activity {
 
         addRow(content, "退出登录", "", () -> confirmLogout());
 
+        addRow(content, "应用更新", "检查更新", () ->
+                startActivity(new Intent(this, UpdateActivity.class)));
+
         addRow(content, "关于", "v" + versionName(), () ->
                 new AlertDialog.Builder(this, Util.dialogTheme())
                         .setTitle("关于 Bili TV")
