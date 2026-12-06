@@ -658,6 +658,7 @@ public final class Api {
         f.put("aid", String.valueOf(aid));
         f.put("cid", cid);
         f.put("progress", String.valueOf(progressSec));
+        f.put("type", "3");
         f.put("platform", "web");
         f.put("csrf", csrf());
         post("https://api.bilibili.com/x/v2/history/report", f);

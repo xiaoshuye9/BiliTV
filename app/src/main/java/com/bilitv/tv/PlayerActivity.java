@@ -126,6 +126,7 @@ public class PlayerActivity extends Activity implements Player.Listener {
     private int errorStage = 0;
     private int loadGeneration = 0;
     private long lastPos = 0;
+    private long pendingResumeMs = 0;
     private Boolean hevcSupported;
 
     private final Runnable hideRunnable = () -> {
@@ -507,6 +508,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
         final int gen = ++loadGeneration;
         final long pos = startPos >= 0 ? startPos : resumePosition();
         lastPos = pos;
+        pendingResumeMs = pos;
+        Log.i(TAG, "resume position=" + pos + " bvid=" + bvid + " cid=" + cid);
         loadDanmaku(cid);
         player.pause();
         showLoading("正在解析播放地址…");
@@ -611,9 +614,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
         try {
             MediaSource ms = new DashMediaSource.Factory(dataSourceFactory())
                     .createMediaSource(MediaItem.fromUri(Uri.fromFile(file)));
-            player.setMediaSource(ms);
+            player.setMediaSource(ms, Math.max(0, pos));
             player.prepare();
-            if (pos > 0) player.seekTo(pos);
             player.play();
             hideLoading();
             peekTopBar();
@@ -639,9 +641,8 @@ public class PlayerActivity extends Activity implements Player.Listener {
                 }
                 source = new ConcatenatingMediaSource(arr);
             }
-            player.setMediaSource(source);
+            player.setMediaSource(source, Math.max(0, pos));
             player.prepare();
-            if (pos > 0) player.seekTo(pos);
             player.play();
             hideLoading();
             peekTopBar();
@@ -1035,13 +1036,18 @@ public class PlayerActivity extends Activity implements Player.Listener {
     }
 
     private void reportProgress() {
+        reportProgress(false);
+    }
+
+    private void reportProgress(boolean force) {
         if (aid <= 0 || cid.isEmpty()) return;
         long now = System.currentTimeMillis();
-        if (now - lastReportAt < 15000) return;
+        if (!force && now - lastReportAt < 15000) return;
         lastReportAt = now;
         final long a = aid;
         final String c = cid;
         final long sec = Math.max(0, lastPos / 1000);
+        Log.i(TAG, "history report sec=" + sec + " force=" + force);
         io.execute(() -> {
             try {
                 Api.reportHistory(a, c, sec);
@@ -1052,9 +1058,10 @@ public class PlayerActivity extends Activity implements Player.Listener {
 
     private void savePosition() {
         if (player == null || cid.isEmpty()) return;
-        long p = player.getCurrentPosition();
+        long p = Math.max(0, player.getCurrentPosition());
+        lastPos = p;
         if (p > 3000) Prefs.putInt("pos_" + bvid + "_" + cid, (int) p);
-        reportProgress();
+        reportProgress(true);
     }
 
     private void openPanel(boolean quality) {
@@ -1263,6 +1270,12 @@ public class PlayerActivity extends Activity implements Player.Listener {
             }
         } else {
             bufferSpinner.setVisibility(View.GONE);
+            if (playbackState == Player.STATE_READY && pendingResumeMs > 5000
+                    && player != null && player.getCurrentPosition() < 1000) {
+                player.seekTo(pendingResumeMs);
+                lastPos = pendingResumeMs;
+            }
+            if (playbackState == Player.STATE_READY) pendingResumeMs = 0;
         }
         if (playbackState == Player.STATE_READY) {
             hideLoading();
