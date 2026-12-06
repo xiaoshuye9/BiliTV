@@ -1,0 +1,13 @@
+{
+  "versionName": "1.2",
+  "size": 6218871,
+  "mirrors": [
+    "https://fastly.jsdelivr.net/gh/xiaoshuye9/BiliTV@main/update/BiliTV-1.2.apk",
+    "https://gcore.jsdelivr.net/gh/xiaoshuye9/BiliTV@main/update/BiliTV-1.2.apk",
+    "https://raw.githubusercontent.com/xiaoshuye9/BiliTV/main/update/BiliTV-1.2.apk"
+  ],
+  "url": "https://cdn.jsdelivr.net/gh/xiaoshuye9/BiliTV@main/update/BiliTV-1.2.apk",
+  "sha256": "7d4f08e1bcaa756345abfe9ca8453d05c271855a324b4f16599cbe524e63a687",
+  "versionCode": 17,
+  "notes": "v1.2 正式版\n- 首页使用当前账号的网页端 / 手机端个性化推荐\n- 修复 IPv6 网络超时和一直转圈\n- 播放器直接使用 B 站返回地址，不探测 CDN\n- 4K、弹幕、刷视频、黑白主题"
+}
