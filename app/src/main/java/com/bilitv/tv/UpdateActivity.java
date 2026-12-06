@@ -56,9 +56,9 @@ public class UpdateActivity extends Activity {
     };
 
     private static final String[] LATEST_JSON = {
-            "https://raw.githubusercontent.com/xiaoshuye9/BiliTV/main/update/latest-v13.json",
-            "https://cdn.jsdelivr.net/gh/xiaoshuye9/BiliTV@main/update/latest-v13.json",
-            "https://fastly.jsdelivr.net/gh/xiaoshuye9/BiliTV@main/update/latest-v13.json"
+            "https://raw.githubusercontent.com/xiaoshuye9/BiliTV/main/update/latest-v14.json",
+            "https://cdn.jsdelivr.net/gh/xiaoshuye9/BiliTV@main/update/latest-v14.json",
+            "https://fastly.jsdelivr.net/gh/xiaoshuye9/BiliTV@main/update/latest-v14.json"
     };
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
@@ -66,6 +66,8 @@ public class UpdateActivity extends Activity {
     private final AtomicBoolean downloading = new AtomicBoolean(false);
     private static final int REQ_STORAGE = 77;
     private File pendingDowngrade;
+    private File pendingHelperApk;
+    private boolean pendingHelperDowngrade;
 
     private FrameLayout root;
     private LinearLayout content;
@@ -655,12 +657,60 @@ public class UpdateActivity extends Activity {
             downloadOverlay.setVisibility(View.GONE);
             downloading.set(false);
         } catch (Exception e) {
-            Toast.makeText(this, "未安装 BiliTV 安装助手", Toast.LENGTH_LONG).show();
-            if (downgradeMode) {
+            pendingHelperApk = file;
+            pendingHelperDowngrade = downgradeMode;
+            if (installHelperFromAssets()) {
+                Toast.makeText(this, "正在安装 BiliTV 助手，装好后会自动继续", Toast.LENGTH_LONG).show();
+            } else if (downgradeMode) {
                 prepareDowngrade(file);
             } else {
                 installApk(file);
             }
+        }
+    }
+
+    private boolean installHelperFromAssets() {
+        try {
+            File out = new File(getCacheDir(), "BiliTV-Installer.apk");
+            try (InputStream in = getAssets().open("BiliTV-Installer.apk");
+                 FileOutputStream os = new FileOutputStream(out)) {
+                byte[] buf = new byte[65536];
+                int n;
+                while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
+            }
+            Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", out);
+            grantUriPermission("com.android.packageinstaller", uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(uri, "application/vnd.android.package-archive");
+            i.setClassName("com.android.packageinstaller",
+                    "com.android.packageinstaller.PackageInstallerActivity");
+            i.setClipData(ClipData.newRawUri("BiliTVInstaller", uri));
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private boolean isHelperInstalled() {
+        try {
+            getPackageManager().getPackageInfo("com.bilitv.helper", 0);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (pendingHelperApk != null && pendingHelperApk.exists() && isHelperInstalled()) {
+            File f = pendingHelperApk;
+            boolean d = pendingHelperDowngrade;
+            pendingHelperApk = null;
+            launchHelper(f, d);
         }
     }
 
