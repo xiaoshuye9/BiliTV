@@ -393,26 +393,12 @@ public class UpdateActivity extends Activity {
         meta.setPadding(0, dp(8), 0, dp(18));
         content.addView(meta);
 
-        TextView notes = Util.text(this, plain(r.body), 15, Util.COLOR_TEXT, false);
-        notes.setLineSpacing(dp(6), 1f);
-        notes.setPadding(dp(22), dp(18), dp(22), dp(18));
-        notes.setBackground(Util.round(this, Util.COLOR_CARD, 11));
-        content.addView(notes);
-
-        TextView downgrade = Util.text(this,
-                "提示：Android 系统默认禁止版本降级。安装低于当前版本的 APK 会被系统拒绝，需要先卸载当前版本；卸载会清除本机登录状态。",
-                12, Util.COLOR_TEXT_DIM, false);
-        downgrade.setLineSpacing(dp(4), 1f);
-        downgrade.setPadding(0, dp(14), 0, 0);
-        content.addView(downgrade);
-
-        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(-1, dp(64));
-        btnLp.topMargin = dp(18);
         TextView download = Util.text(this,
                 r.apkUrl.isEmpty() ? "该版本没有 APK 文件" : (isProxy ? "加速下载并安装" : "下载并安装"),
                 18, 0xFFFFFFFF, true);
         download.setGravity(Gravity.CENTER);
         download.setFocusable(true);
+        download.setFocusableInTouchMode(true);
         download.setClickable(!r.apkUrl.isEmpty());
         download.setBackground(Util.round(this, Util.COLOR_PINK, 12));
         download.setOnFocusChangeListener((v, f) -> download.setBackground(
@@ -425,8 +411,26 @@ public class UpdateActivity extends Activity {
                 downloadAndInstall(urls, "BiliTV-" + safe(r.tag) + ".apk", null);
             }
         });
+        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(-1, dp(64));
         content.addView(download, btnLp);
-        download.requestFocus();
+
+        TextView downgrade = Util.text(this,
+                "提示：Android 系统默认禁止版本降级。安装低于当前版本的 APK 会被系统拒绝，需要先卸载当前版本；卸载会清除本机登录状态。",
+                12, Util.COLOR_TEXT_DIM, false);
+        downgrade.setLineSpacing(dp(4), 1f);
+        downgrade.setPadding(0, dp(14), 0, dp(14));
+        content.addView(downgrade);
+
+        TextView notes = Util.text(this, plain(r.body), 15, Util.COLOR_TEXT, false);
+        notes.setLineSpacing(dp(6), 1f);
+        notes.setPadding(dp(22), dp(18), dp(22), dp(18));
+        notes.setBackground(Util.round(this, Util.COLOR_CARD, 11));
+        content.addView(notes);
+
+        download.post(() -> {
+            scroll.scrollTo(0, 0);
+            download.requestFocus();
+        });
     }
 
     private void showDomestic() {
@@ -668,6 +672,11 @@ public class UpdateActivity extends Activity {
             try {
                 Method down = params.getClass().getMethod("setAllowDowngrade", boolean.class);
                 down.invoke(params, true);
+            } catch (Exception ignored) {
+            }
+            try {
+                Method owner = params.getClass().getMethod("setInstallAsDeviceOwner", boolean.class);
+                owner.invoke(params, true);
             } catch (Exception ignored) {
             }
             int id = installer.createSession(params);
