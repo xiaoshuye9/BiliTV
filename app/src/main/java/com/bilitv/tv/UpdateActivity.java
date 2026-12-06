@@ -1,7 +1,10 @@
 package com.bilitv.tv;
 
+import android.Manifest;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.app.PendingIntent;
+import android.content.ClipData;
 import android.content.Intent;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageInfo;
@@ -9,6 +12,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
+import android.os.Environment;
 import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
@@ -60,6 +64,8 @@ public class UpdateActivity extends Activity {
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final AtomicBoolean downloading = new AtomicBoolean(false);
+    private static final int REQ_STORAGE = 77;
+    private File pendingDowngrade;
 
     private FrameLayout root;
     private LinearLayout content;
@@ -393,9 +399,11 @@ public class UpdateActivity extends Activity {
         meta.setPadding(0, dp(8), 0, dp(18));
         content.addView(meta);
 
-        TextView download = Util.text(this,
-                r.apkUrl.isEmpty() ? "该版本没有 APK 文件" : (isProxy ? "加速下载并安装" : "下载并安装"),
-                18, 0xFFFFFFFF, true);
+        boolean older = isOlder(r.tag);
+        String actionText = r.apkUrl.isEmpty() ? "该版本没有 APK 文件"
+                : older ? "下载降级包（会先卸载当前版本）"
+                : (isProxy ? "加速下载并安装" : "下载并安装");
+        TextView download = Util.text(this, actionText, 18, 0xFFFFFFFF, true);
         download.setGravity(Gravity.CENTER);
         download.setFocusable(true);
         download.setFocusableInTouchMode(true);
@@ -408,7 +416,7 @@ public class UpdateActivity extends Activity {
                 List<String> urls = isProxy
                         ? proxyUrls(r.apkUrl)
                         : java.util.Collections.singletonList(r.apkUrl);
-                downloadAndInstall(urls, "BiliTV-" + safe(r.tag) + ".apk", null);
+                downloadAndInstall(urls, "BiliTV-" + safe(r.tag) + ".apk", null, older);
             }
         });
         LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(-1, dp(64));
@@ -564,6 +572,10 @@ public class UpdateActivity extends Activity {
     }
 
     private void downloadAndInstall(List<String> urls, String filename, String expectedSha) {
+        downloadAndInstall(urls, filename, expectedSha, false);
+    }
+
+    private void downloadAndInstall(List<String> urls, String filename, String expectedSha, boolean downgradeMode) {
         if (!downloading.compareAndSet(false, true)) return;
         downloadOverlay.setVisibility(View.VISIBLE);
         downloadBar.setProgress(0);
@@ -612,8 +624,8 @@ public class UpdateActivity extends Activity {
                     }
                     final File apk = f;
                     ui.post(() -> {
-                        downloadText.setText("下载完成，正在打开安装器…");
-                        installApk(apk);
+                        downloadText.setText("下载完成，正在打开安装助手…");
+                        launchHelper(apk, downgradeMode);
                     });
                     return;
                 } catch (Exception e) {
@@ -630,18 +642,144 @@ public class UpdateActivity extends Activity {
         });
     }
 
-    private void installApk(File file) {
-        if (trySilentInstall(file)) {
-            downloadText.setText("已提交安装，正在升级…");
-            ui.postDelayed(() -> {
-                downloadOverlay.setVisibility(View.GONE);
-            }, 4000);
-            return;
-        }
+    private void launchHelper(File file, boolean downgradeMode) {
         try {
             Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", file);
+            grantUriPermission("com.bilitv.helper", uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            Intent i = new Intent();
+            i.setClassName("com.bilitv.helper", "com.bilitv.helper.MainActivity");
+            i.putExtra("apk_uri", uri.toString());
+            i.putExtra("version", file.getName().replace("BiliTV-", "").replace(".apk", ""));
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+            downloadOverlay.setVisibility(View.GONE);
+            downloading.set(false);
+        } catch (Exception e) {
+            Toast.makeText(this, "未安装 BiliTV 安装助手", Toast.LENGTH_LONG).show();
+            if (downgradeMode) {
+                prepareDowngrade(file);
+            } else {
+                installApk(file);
+            }
+        }
+    }
+
+    private void prepareDowngrade(File file) {
+        if (Build.VERSION.SDK_INT >= 23
+                && checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            pendingDowngrade = file;
+            requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, REQ_STORAGE);
+            return;
+        }
+        copyDowngradeAndPrompt(file);
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQ_STORAGE) {
+            if (grantResults.length > 0
+                    && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED
+                    && pendingDowngrade != null) {
+                copyDowngradeAndPrompt(pendingDowngrade);
+            } else {
+                Toast.makeText(this, "没有存储权限，无法保存降级包", Toast.LENGTH_LONG).show();
+            }
+        }
+    }
+
+    private void copyDowngradeAndPrompt(File file) {
+        try {
+            File dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+            if (!dir.exists()) dir.mkdirs();
+            File dest = new File(dir, file.getName());
+            try (FileInputStream in = new FileInputStream(file);
+                 FileOutputStream out = new FileOutputStream(dest)) {
+                byte[] buf = new byte[65536];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            }
+            downloadOverlay.setVisibility(View.GONE);
+            downloading.set(false);
+            new AlertDialog.Builder(this, Util.dialogTheme())
+                    .setTitle("降级需要先卸载")
+                    .setMessage("降级包已保存到：\n" + dest.getAbsolutePath()
+                            + "\n\n卸载当前版本后，请用电视文件管理器进入 Download 目录安装。"
+                            + "\n\n登录状态和播放记录会丢失。")
+                    .setPositiveButton("卸载当前版本", (d, w) -> {
+                        Intent i = new Intent(Intent.ACTION_DELETE,
+                                Uri.parse("package:" + getPackageName()));
+                        startActivity(i);
+                    })
+                    .setNegativeButton("取消", null)
+                    .show();
+        } catch (Exception e) {
+            downloadOverlay.setVisibility(View.GONE);
+            downloading.set(false);
+            Toast.makeText(this, "保存降级包失败：" + e.getMessage(), Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private boolean isOlder(String tag) {
+        return versionScore(tag) < versionScore(versionName());
+    }
+
+    private int versionScore(String v) {
+        if (v == null) return 0;
+        v = v.trim().toLowerCase(Locale.ROOT);
+        if (v.startsWith("v")) v = v.substring(1);
+        String[] parts = v.split("-", 2);
+        String[] base = parts[0].split("\\.");
+        int major = base.length > 0 ? parseInt(base[0]) : 0;
+        int minor = base.length > 1 ? parseInt(base[1]) : 0;
+        int patch = 0;
+        if (parts.length > 1) {
+            String suffix = parts[1];
+            if (suffix.startsWith("rc")) {
+                String n = suffix.substring(2).replace(".", "");
+                patch = n.isEmpty() ? 0 : parseInt(n);
+            } else if (suffix.startsWith("preview")) {
+                patch = -1;
+            }
+        }
+        return major * 10000 + minor * 100 + patch;
+    }
+
+    private int parseInt(String s) {
+        try {
+            return Integer.parseInt(s.replaceAll("[^0-9]", ""));
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private void installApk(File file) {
+        try {
+            PackageInfo archive = getPackageManager().getPackageArchiveInfo(file.getAbsolutePath(), 0);
+            int archiveCode = Build.VERSION.SDK_INT >= 28
+                    ? (int) archive.getLongVersionCode() : archive.versionCode;
+            if (archiveCode > 0 && archiveCode < currentCode()) {
+                launchHelper(file, true);
+                return;
+            }
+        } catch (Exception ignored) {
+        }
+        if (trySilentInstall(file)) {
+            downloadText.setText("已提交安装，请在系统安装器中确认…");
+            ui.postDelayed(() -> downloadOverlay.setVisibility(View.GONE), 6000);
+            return;
+        }
+        // Fallback: explicit system installer with a granted content URI.
+        try {
+            Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".fileprovider", file);
+            grantUriPermission("com.android.packageinstaller", uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION);
             Intent intent = new Intent(Intent.ACTION_VIEW);
             intent.setDataAndType(uri, "application/vnd.android.package-archive");
+            intent.setClassName("com.android.packageinstaller",
+                    "com.android.packageinstaller.PackageInstallerActivity");
+            intent.setClipData(ClipData.newRawUri("BiliTV", uri));
             intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(intent);
             ui.postDelayed(() -> {
@@ -665,18 +803,8 @@ public class UpdateActivity extends Activity {
             // Hidden flags used by MDM/updater apps. They are ignored on devices
             // that do not grant the caller enough privilege; fallback follows.
             try {
-                Method req = params.getClass().getMethod("setRequireUserAction", int.class);
-                req.invoke(params, 1);
-            } catch (Exception ignored) {
-            }
-            try {
                 Method down = params.getClass().getMethod("setAllowDowngrade", boolean.class);
                 down.invoke(params, true);
-            } catch (Exception ignored) {
-            }
-            try {
-                Method owner = params.getClass().getMethod("setInstallAsDeviceOwner", boolean.class);
-                owner.invoke(params, true);
             } catch (Exception ignored) {
             }
             int id = installer.createSession(params);
