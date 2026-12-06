@@ -56,9 +56,9 @@ public class UpdateActivity extends Activity {
     };
 
     private static final String[] LATEST_JSON = {
-            "https://raw.githubusercontent.com/xiaoshuye9/BiliTV/main/update/latest.json",
-            "https://gcore.jsdelivr.net/gh/xiaoshuye9/BiliTV@main/update/latest.json",
-            "https://cdn.jsdelivr.net/gh/xiaoshuye9/BiliTV@main/update/latest.json"
+            "https://raw.githubusercontent.com/xiaoshuye9/BiliTV/main/update/latest-v13.json",
+            "https://cdn.jsdelivr.net/gh/xiaoshuye9/BiliTV@main/update/latest-v13.json",
+            "https://fastly.jsdelivr.net/gh/xiaoshuye9/BiliTV@main/update/latest-v13.json"
     };
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
