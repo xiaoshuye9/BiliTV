@@ -1,13 +1,16 @@
 {
-  "versionName": "1.2",
-  "size": 6218871,
+  "size": 6764928,
+  "versionCode": 30,
+  "versionName": "1.3",
+  "sha256": "4564c7f20406e6da6bb2c2913e2bf4188a1b7562c8bee2f581d328dbc9fe5cc9",
+  "notes": "v1.3 正式版\n- 应用内更新：GitHub / 国内加速 / GitHub 加速版\n- 安装助手：升级直接装，降级先卸载再装\n- 安装助手安装完成后自动打开自身卸载确认\n- 首页账号个性化推荐、4K、弹幕、刷视频\n- 观看进度续播、IPv4/OkHttp 网络修复",
   "mirrors": [
-    "https://cdn.jsdelivr.net/gh/xiaoshuye9/BiliTV@main/update/BiliTV-1.2.apk",
-    "https://fastly.jsdelivr.net/gh/xiaoshuye9/BiliTV@main/update/BiliTV-1.2.apk",
-    "https://raw.githubusercontent.com/xiaoshuye9/BiliTV/main/update/BiliTV-1.2.apk"
+    "https://cdn.jsdelivr.net/gh/xiaoshuye9/BiliTV@main/update/BiliTV-1.3.apk",
+    "https://fastly.jsdelivr.net/gh/xiaoshuye9/BiliTV@main/update/BiliTV-1.3.apk",
+    "https://raw.githubusercontent.com/xiaoshuye9/BiliTV/main/update/BiliTV-1.3.apk"
   ],
-  "url": "https://gcore.jsdelivr.net/gh/xiaoshuye9/BiliTV@main/update/BiliTV-1.2.apk",
-  "sha256": "7d4f08e1bcaa756345abfe9ca8453d05c271855a324b4f16599cbe524e63a687",
-  "versionCode": 17,
-  "notes": "v1.2 正式版\n- 首页使用当前账号的网页端 / 手机端个性化推荐\n- 修复 IPv6 网络超时和一直转圈\n- 播放器直接使用 B 站返回地址，不探测 CDN\n- 4K、弹幕、刷视频、黑白主题"
+  "url": "https://gcore.jsdelivr.net/gh/xiaoshuye9/BiliTV@main/update/BiliTV-1.3.apk",
+  "helperUrl": "https://gcore.jsdelivr.net/gh/xiaoshuye9/BiliTV@main/update/BiliTV-Installer-1.0.apk",
+  "helperSha256": "6cbbb83e9b282b5e6580a2a77b0fe0fc6c9844feea66315522287972200853c8",
+  "helperSize": 2057691
 }
