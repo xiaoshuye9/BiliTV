@@ -1,0 +1,16 @@
+{
+  "helperSize": 2057691,
+  "helperUrl": "https://gcore.jsdelivr.net/gh/xiaoshuye9/BiliTV@main/update/BiliTV-Installer-1.0.apk",
+  "versionName": "1.3",
+  "mirrors": [
+    "https://cdn.jsdelivr.net/gh/xiaoshuye9/BiliTV@main/update/BiliTV-1.3-r2.apk",
+    "https://fastly.jsdelivr.net/gh/xiaoshuye9/BiliTV@main/update/BiliTV-1.3-r2.apk",
+    "https://raw.githubusercontent.com/xiaoshuye9/BiliTV/main/update/BiliTV-1.3-r2.apk"
+  ],
+  "notes": "v1.3 正式版\n- 修复国内加速仍显示 v1.2 的清单缓存问题\n- 应用内更新：GitHub / 国内加速 / GitHub 加速版\n- 安装助手：升级直接装，降级先卸载再装\n- 观看进度续播、IPv4/OkHttp 网络修复",
+  "sha256": "c62e5b454146e24287b9de4bd4caf96d8548e91e5dada18109c1ac3fed2af8b2",
+  "helperSha256": "6cbbb83e9b282b5e6580a2a77b0fe0fc6c9844feea66315522287972200853c8",
+  "url": "https://gcore.jsdelivr.net/gh/xiaoshuye9/BiliTV@main/update/BiliTV-1.3-r2.apk",
+  "versionCode": 30,
+  "size": 6899172
+}
