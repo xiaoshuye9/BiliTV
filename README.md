@@ -1,4 +1,4 @@
-# Bili TV 1.3
+# Bili TV 1.4-preview
 
 一个开源的 Android TV 哔哩哔哩第三方客户端，使用 Java + AndroidX Media3 编写，针对电视遥控器操作做了适配。
 

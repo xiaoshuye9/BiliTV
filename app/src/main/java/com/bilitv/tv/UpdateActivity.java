@@ -148,7 +148,7 @@ public class UpdateActivity extends Activity {
         page.addView(tabs, new LinearLayout.LayoutParams(-1, dp(66)));
 
         tabGithub = tab("GitHub 下载");
-        tabDomestic = tab("国内加速");
+        tabDomestic = tab("Gitee 加速");
         tabProxy = tab("GitHub 加速版");
         tabs.addView(tabGithub);
         tabs.addView(tabDomestic);
@@ -449,9 +449,9 @@ public class UpdateActivity extends Activity {
         isDomestic = true;
         isProxy = false;
         updateTabs();
-        headerTitle.setText("国内加速");
+        headerTitle.setText("Gitee 加速");
         content.removeAllViews();
-        status = Util.text(this, "正在获取最新正式版…", 14, Util.COLOR_TEXT_DIM, false);
+        status = Util.text(this, "正在获取 Gitee 最新正式版…", 14, Util.COLOR_TEXT_DIM, false);
         status.setPadding(dp(4), dp(8), dp(4), dp(8));
         content.addView(status);
         tabDomestic.requestFocus();
@@ -503,7 +503,7 @@ public class UpdateActivity extends Activity {
         TextView title = Util.text(this, "最新正式版  v" + ver, 28, Util.COLOR_TEXT, true);
         content.addView(title);
         TextView meta = Util.text(this,
-                "国内 CDN 加速" + (size > 0 ? "  ·  " + String.format(Locale.CHINA, "%.1f MB", size / 1048576.0) : ""),
+                "Gitee 直链" + (size > 0 ? "  ·  " + String.format(Locale.CHINA, "%.1f MB", size / 1048576.0) : ""),
                 14, Util.COLOR_TEXT_DIM, false);
         meta.setPadding(0, dp(8), 0, dp(16));
         content.addView(meta);

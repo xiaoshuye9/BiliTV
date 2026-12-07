@@ -62,7 +62,7 @@ gradlew.bat :app:assembleDebug
 
 ## 版本
 
-当前版本：**1.3**
+当前版本：**1.4-preview**
 
 ## 说明
 
