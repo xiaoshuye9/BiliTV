@@ -49,19 +49,8 @@ import okhttp3.ResponseBody;
 public class UpdateActivity extends Activity {
     private static final String GH_API =
             "https://api.github.com/repos/xiaoshuye9/BiliTV/releases?per_page=30";
-    private static final String[] GITHUB_PROXIES = {
-            "https://ghproxy.net/",
-            "https://gh-proxy.com/",
-            "https://ghfast.top/"
-    };
-
-    private static final String[] LATEST_JSON = {
-            "https://gitee.com/xiaoshuyeya/BiliTV/raw/master/update/latest.json",
-            "https://raw.githubusercontent.com/xiaoshuye9/BiliTV/main/update/latest-v14.json",
-            "https://cdn.jsdelivr.net/gh/xiaoshuye9/BiliTV@main/update/latest-v14.json",
-            "https://fastly.jsdelivr.net/gh/xiaoshuye9/BiliTV@main/update/latest-v14.json"
-    };
-
+    private static final String GITEE_RELEASES =
+            "https://gitee.com/xiaoshuyeya/BiliTV/raw/master/update/releases.json";
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final AtomicBoolean downloading = new AtomicBoolean(false);
@@ -74,7 +63,6 @@ public class UpdateActivity extends Activity {
     private LinearLayout content;
     private TextView tabGithub;
     private TextView tabDomestic;
-    private TextView tabProxy;
     private TextView headerTitle;
     private TextView status;
     private ScrollView scroll;
@@ -83,7 +71,6 @@ public class UpdateActivity extends Activity {
     private TextView downloadText;
     private boolean isDetail = false;
     private boolean isDomestic = false;
-    private boolean isProxy = false;
     private List<Release> githubCache = new ArrayList<>();
 
     private static class Release {
@@ -148,14 +135,11 @@ public class UpdateActivity extends Activity {
         page.addView(tabs, new LinearLayout.LayoutParams(-1, dp(66)));
 
         tabGithub = tab("GitHub 下载");
-        tabDomestic = tab("Gitee 加速");
-        tabProxy = tab("GitHub 加速版");
+        tabDomestic = tab("Gitee 下载");
         tabs.addView(tabGithub);
         tabs.addView(tabDomestic);
-        tabs.addView(tabProxy);
         tabGithub.setOnClickListener(v -> showGithub());
         tabDomestic.setOnClickListener(v -> showDomestic());
-        tabProxy.setOnClickListener(v -> showProxy());
 
         scroll = new ScrollView(this);
         scroll.setClipToPadding(false);
@@ -190,9 +174,8 @@ public class UpdateActivity extends Activity {
     }
 
     private void updateTabs() {
-        styleTab(tabGithub, !isDomestic && !isProxy);
+        styleTab(tabGithub, !isDomestic);
         styleTab(tabDomestic, isDomestic);
-        styleTab(tabProxy, isProxy);
     }
 
     private void styleTab(TextView tv, boolean selected) {
@@ -206,9 +189,8 @@ public class UpdateActivity extends Activity {
     private void showGithub() {
         isDetail = false;
         isDomestic = false;
-        isProxy = false;
         updateTabs();
-        headerTitle.setText("应用更新");
+        headerTitle.setText("GitHub 下载");
         if (!githubCache.isEmpty()) {
             renderGithub(githubCache);
             return;
@@ -278,13 +260,11 @@ public class UpdateActivity extends Activity {
     private void renderGithub(List<Release> list) {
         isDetail = false;
         updateTabs();
-        headerTitle.setText(isProxy ? "GitHub 加速版" : "应用更新");
+        headerTitle.setText(isDomestic ? "Gitee 下载" : "GitHub 下载");
         content.removeAllViews();
         scroll.scrollTo(0, 0);
         status = Util.text(this,
-                isProxy
-                        ? "通过 ghproxy.net / gh-proxy.com / ghfast.top 加速，下载仍来自 GitHub 官方 Release。"
-                        : "所有版本都可选，支持升级或降级。点击卡片查看该版本介绍和下载按钮。",
+                "所有版本都可选，支持升级或降级。点击卡片查看该版本介绍和下载按钮。",
                 14, Util.COLOR_TEXT_DIM, false);
         content.addView(status);
         if (list.isEmpty()) {
@@ -347,46 +327,6 @@ public class UpdateActivity extends Activity {
         addButton("重试", this::showGithub);
     }
 
-    private void showProxy() {
-        isDetail = false;
-        isDomestic = false;
-        isProxy = true;
-        updateTabs();
-        headerTitle.setText("GitHub 加速版");
-        if (!githubCache.isEmpty()) {
-            renderGithub(githubCache);
-            return;
-        }
-        content.removeAllViews();
-        status = Util.text(this, "正在获取 GitHub 版本列表…", 14, Util.COLOR_TEXT_DIM, false);
-        status.setPadding(dp(4), dp(8), dp(4), dp(8));
-        content.addView(status);
-        tabProxy.requestFocus();
-        io.execute(() -> {
-            try {
-                List<Release> list = fetchReleases();
-                githubCache = list;
-                ui.post(() -> {
-                    if (!isProxy) return;
-                    renderGithub(list);
-                });
-            } catch (Exception e) {
-                ui.post(() -> {
-                    content.removeAllViews();
-                    addInfo("GitHub 加速版列表加载失败：" + e.getMessage());
-                    addButton("重试", this::showProxy);
-                });
-            }
-        });
-    }
-
-    private List<String> proxyUrls(String original) {
-        List<String> out = new ArrayList<>();
-        if (original == null || original.isEmpty()) return out;
-        for (String p : GITHUB_PROXIES) out.add(p + original);
-        out.add(original);
-        return out;
-    }
     private void showReleaseDetail(Release r) {
         isDetail = true;
         headerTitle.setText("版本详情");
@@ -405,7 +345,7 @@ public class UpdateActivity extends Activity {
         boolean older = isOlder(r.tag);
         String actionText = r.apkUrl.isEmpty() ? "该版本没有 APK 文件"
                 : older ? "下载降级包（会先卸载当前版本）"
-                : (isProxy ? "加速下载并安装" : "下载并安装");
+                : "下载并安装";
         TextView download = Util.text(this, actionText, 18, 0xFFFFFFFF, true);
         download.setGravity(Gravity.CENTER);
         download.setFocusable(true);
@@ -416,10 +356,8 @@ public class UpdateActivity extends Activity {
                 Util.round(this, f ? 0xFFE85F89 : Util.COLOR_PINK, 12)));
         download.setOnClickListener(v -> {
             if (!r.apkUrl.isEmpty()) {
-                List<String> urls = isProxy
-                        ? proxyUrls(r.apkUrl)
-                        : java.util.Collections.singletonList(r.apkUrl);
-                downloadAndInstall(urls, "BiliTV-" + safe(r.tag) + ".apk", null, older);
+                downloadAndInstall(java.util.Collections.singletonList(r.apkUrl),
+                        "BiliTV-" + safe(r.tag) + ".apk", null, older);
             }
         });
         LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(-1, dp(64));
@@ -447,32 +385,54 @@ public class UpdateActivity extends Activity {
     private void showDomestic() {
         isDetail = false;
         isDomestic = true;
-        isProxy = false;
         updateTabs();
-        headerTitle.setText("Gitee 加速");
+        headerTitle.setText("Gitee 下载");
         content.removeAllViews();
-        status = Util.text(this, "正在获取 Gitee 最新正式版…", 14, Util.COLOR_TEXT_DIM, false);
+        status = Util.text(this, "正在获取 Gitee 版本列表…", 14, Util.COLOR_TEXT_DIM, false);
         status.setPadding(dp(4), dp(8), dp(4), dp(8));
         content.addView(status);
         tabDomestic.requestFocus();
         io.execute(() -> {
-            Exception last = null;
-            for (String u : LATEST_JSON) {
-                try {
-                    JSONObject o = fetchLatest(u);
-                    ui.post(() -> renderDomestic(o));
-                    return;
-                } catch (Exception e) {
-                    last = e;
-                }
+            try {
+                List<Release> list = fetchGiteeReleases();
+                ui.post(() -> renderGithub(list));
+            } catch (Exception e) {
+                ui.post(() -> {
+                    content.removeAllViews();
+                    addInfo("Gitee 版本列表加载失败：" + e.getMessage());
+                    addButton("重试", this::showDomestic);
+                });
             }
-            final Exception err = last;
-            ui.post(() -> {
-                content.removeAllViews();
-                addInfo("国内加速源加载失败：" + (err == null ? "未知错误" : err.getMessage()));
-                addButton("重试", this::showDomestic);
-            });
         });
+    }
+
+    private List<Release> fetchGiteeReleases() throws Exception {
+        Request req = new Request.Builder()
+                .url(GITEE_RELEASES)
+                .header("User-Agent", "BiliTV-Updater")
+                .header("Accept", "application/json")
+                .build();
+        try (Response resp = Net.client().newCall(req).execute()) {
+            if (!resp.isSuccessful()) throw new Exception("Gitee HTTP " + resp.code());
+            ResponseBody body = resp.body();
+            if (body == null) throw new Exception("Gitee 返回为空");
+            JSONArray arr = new JSONArray(body.string());
+            List<Release> out = new ArrayList<>();
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                Release r = new Release();
+                r.tag = o.optString("tag", "");
+                r.name = o.optString("name", r.tag);
+                r.body = o.optString("body", "");
+                r.date = o.optString("date", "");
+                r.prerelease = o.optBoolean("prerelease", false);
+                r.apkUrl = o.optString("apkUrl", "");
+                r.size = o.optLong("size", 0);
+                if (!r.tag.isEmpty()) out.add(r);
+            }
+            return out;
+        }
     }
 
     private JSONObject fetchLatest(String url) throws Exception {
